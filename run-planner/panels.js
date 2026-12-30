@@ -43,7 +43,7 @@ $('q').addEventListener('input', () => {
     showHits();
   }, 320);
 });
-$('hits').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const h = hits[+b.dataset.i]; $('q').value = ''; hits = []; showHits.msg = ''; showHits(); $('q').blur(); addStop(h.p, h.n); fit(S.stops.map(s => [s.lon, s.lat])); });
+$('hits').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const h = hits[+b.dataset.i]; clearTimeout(qT); qN++; $('q').value = ''; hits = []; showHits.msg = ''; showHits(); $('q').blur(); addStop(h.p, h.n); fit(S.stops.map(s => [s.lon, s.lat])); });
 $('q').addEventListener('focus', () => detent('full')); $('q').addEventListener('keydown', e => { if (e.key === 'Enter' && hits.length) $('hits').querySelector('button').click(); if (e.key === 'Escape') { hits = []; showHits(); } });
 
 /* ---------- route controls ---------- */
@@ -150,7 +150,7 @@ function ideaJobs(s, L) {
     TRAILS.filter(t => t.loop).forEach(t => { const q = nearestOnLine(t.lines[0], s.p), lap = t.km * 1000, n = Math.round((L - 2.6 * q.d) / lap); if (n >= 1 && n <= 5 && q.d * 2.6 < L * 0.7 && Math.abs(2.6 * q.d + n * lap - L) < L * 0.15) laps.push(() => lapRun(s, t, n)); });
     const b0 = (spin * 37 + 20) % 360; for (const a of [0, 180, 90, 270]) loops.push(() => loopRun(s, L, b0 + a, (a / 90 + spin) % 2 === 0));
   }
-  const jobs = []; if (!spin) jobs.push(...laps.slice(0, 1)); for (let i = 0; i < 6; i++) { if (out[i]) jobs.push(out[i]); if (loops[i]) jobs.push(loops[i]); } return jobs.slice(0, 7);
+  const jobs = []; if (!spin) jobs.push(...laps.slice(0, 1)); for (let i = 0; i < 6; i++) { if (out[i]) jobs.push(out[i]); if (loops[i]) jobs.push(loops[i]); } return jobs.slice(0, 5);
 }
 const dense = (l, a, b, step) => { const out = []; for (let d = step; ; d += step) { const p = alongLine(l, a, b, d); if (!p) break; out.push(p); } return out; };
 async function outBack(s, L, c, live = ideaLive()) {
@@ -172,7 +172,7 @@ async function loopRun(s, L, bearing, cw, live = ideaLive()) {
     let t; try { t = despur(await fetchTrack([s.p, ...v, s.p], live, true)); } catch (e) { if (e.noPath && miss++ < 2) { k *= 1.04; i--; continue; } if (e.noPath) break; throw e; }
     const len = trackLen(t);
     if (!best || Math.abs(len - L) < Math.abs(best.len - L)) best = { kind: 'loop', fwd: t, len };
-    if (Math.abs(len / L - 1) < 0.05) break; k = clamp(k * (L / len), 0.3, 2.2);
+    if (Math.abs(len / L - 1) < 0.08) break; k = clamp(k * (L / len), 0.3, 2.2);
   }
   return best && Math.abs(best.len / L - 1) < 0.14 ? best : null;
 }
