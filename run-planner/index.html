@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=6514f897" rel="stylesheet">
+<link href="style.css?v=21da2174" rel="stylesheet">
 </head>
 <body>
 <main id="map" aria-label="Map"></main>
@@ -36,23 +36,29 @@
 <section id="sheet" aria-label="Run plan">
   <button id="grip" aria-label="Resize panel"><i></i></button>
   <div id="head">
+    <div id="legs" role="group" aria-label="Legs" hidden></div>
     <div id="stats">
       <p class="big"><b id="s-km">0.0</b><span>km</span></p>
       <p class="big"><b id="s-time">0:00</b><span id="s-timel">running</span></p>
       <p class="big"><b id="s-eta">&ndash;</b><span id="s-etal">finish</span></p>
-      <p class="big"><b id="s-up">0</b><span>m climb</span></p>
+      <p class="hill"><b><svg viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6"/></svg><i id="s-up">0</i> m</b><b><svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg><i id="s-down">0</i> m</b><span class="vh">metres up and down</span></p>
     </div>
     <div id="busy" hidden><i></i></div>
   </div>
   <div id="tabs" role="tablist" aria-label="Sections">
     <button role="tab" id="t-route" aria-controls="p-route" aria-selected="true">Route</button>
     <button role="tab" id="t-pace" aria-controls="p-pace" aria-selected="false">Pace</button>
+    <button role="tab" id="t-day" aria-controls="p-day" aria-selected="false">Day</button>
     <button role="tab" id="t-ideas" aria-controls="p-ideas" aria-selected="false">Courses</button>
     <button role="tab" id="t-places" aria-controls="p-places" aria-selected="false">Trails</button>
   </div>
 
   <div id="body">
     <div class="pane" id="p-route" role="tabpanel" aria-labelledby="t-route">
+      <div class="seg" id="mode" role="radiogroup" aria-label="How you're moving">
+        <button role="radio" data-v="foot" aria-checked="true">Run or walk</button>
+        <button role="radio" data-v="ride" aria-checked="false">Cycle</button>
+      </div>
       <figure id="prof" hidden>
         <figcaption id="prof-t"></figcaption>
         <canvas id="chart" tabindex="0" role="img" aria-label="Elevation along the route"></canvas>
@@ -64,6 +70,7 @@
         <button id="b-here" class="ico" title="Add my location" aria-label="Add my location"><svg viewBox="0 0 24 24"><path d="m4 11 16-7-7 16-2-7-7-2Z"/></svg></button>
         <ul id="hits" hidden></ul>
       </div>
+      <p class="ins" id="ins" hidden><span id="ins-t"></span><button id="ins-x">Cancel</button></p>
       <p class="hint" id="howto">Tap the map to set a start, then tap where you're heading. Press and hold the line to bend it onto another street or trail.</p>
       <div class="seg" id="ends" role="radiogroup" aria-label="How the run ends">
         <button role="radio" data-v="stop" aria-checked="true">One way</button>
@@ -99,16 +106,18 @@
       <div class="stepper" id="g-pace">
         <button id="pace-" aria-label="5 seconds quicker">&minus;</button>
         <input id="pace" inputmode="numeric" value="6:30" aria-label="Flat-ground pace, minutes and seconds per kilometre">
-        <button id="pace+" aria-label="5 seconds slower">+</button><span>per km on the flat</span>
+        <button id="pace+" aria-label="5 seconds slower">+</button><span id="pace-l">per km on the flat</span>
       </div>
+      <div class="chips" id="efforts"></div>
+      <div id="eff-edit" hidden></div>
       <div class="stepper" id="g-time" hidden>
         <input id="gtime" inputmode="numeric" value="1:00:00" aria-label="Target time, hours, minutes and seconds"><span id="gtime-l">for the whole run</span>
       </div>
       <p class="note" id="pace-n"></p>
-      <h2>Strategy</h2>
+      <div id="strat"><h2>Strategy</h2>
       <div class="chips" id="plans"></div>
       <p class="note" id="plan-n"></p>
-      <div id="plan-p"></div>
+      <div id="plan-p"></div></div>
       <h2>When</h2>
       <div class="when">
         <select id="when" aria-label="Start or arrival"><option value="now">Leave now</option><option value="leave">Leave at</option><option value="arrive">Finish by</option></select>
@@ -117,9 +126,21 @@
       <h2>Hills and lights</h2>
       <label class="row">Hills <select id="hills"><option value="1">Keep the effort even</option><option value="0.5">Push the hills a bit</option><option value="0">Ignore hills</option></select></label>
       <label class="row">Wait at each set of lights <select id="lights"><option value="0">None</option><option value="10">10 sec</option><option value="20">20 sec</option><option value="30">30 sec</option><option value="45">45 sec</option></select></label>
-      <h2>Kilometre splits</h2>
+      <h2 id="split-h">Kilometre splits</h2>
       <p class="note" id="split-n"></p>
       <div id="splits"></div>
+    </div>
+
+    <div class="pane" id="p-day" role="tabpanel" aria-labelledby="t-day" hidden>
+      <p class="note" id="day-n"></p>
+      <label class="row">Date <input type="date" id="day-date"></label>
+      <div id="cal"></div>
+      <label class="row">Moving a leg moves the later ones too <input type="checkbox" id="day-push" checked></label>
+      <div id="leg-d"></div>
+      <h2>Add to the day</h2>
+      <div class="acts" style="margin-top:0"><button id="add-foot">Add a run or walk</button><button id="add-ride">Add a ride</button><button id="add-back">Add the way back</button></div>
+      <div class="acts" id="day-acts"><button id="day-save">Save day</button><button id="day-share">Copy link</button><button id="day-new" class="warn">Start a new day</button></div>
+      <div id="days"></div>
     </div>
 
     <div class="pane" id="p-ideas" role="tabpanel" aria-labelledby="t-ideas" hidden>
@@ -154,8 +175,9 @@
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="data.js?v=7bdc07f8"></script>
-<script src="core.js?v=0b87cf17"></script>
-<script src="app.js?v=cb6a2622"></script>
-<script src="panels.js?v=fa63d9a4"></script>
+<script src="core.js?v=da2109dd"></script>
+<script src="app.js?v=65521c4b"></script>
+<script src="day.js?v=d9cda40c"></script>
+<script src="panels.js?v=444f54ad"></script>
 </body>
 </html>

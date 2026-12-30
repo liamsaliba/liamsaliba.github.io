@@ -179,6 +179,22 @@ function hillFactor(g, strength = 1) {
   return Math.max(0.5, 1 + (f - 1) * strength);
 }
 
+/* Cycling: hold the same power on a slope, slowing to walking speed at worst, with a cap on descents */
+const RIDE_TABLES = new Map();
+function rideFactor(g, pace) {
+  const key = Math.round(pace); let t = RIDE_TABLES.get(key);
+  if (!t) {
+    const v0 = 1000 / key, k = 0.27, w = 85 * 9.81, power = v0 * (w * 0.006 + k * v0 * v0), top = Math.max(v0, Math.min(v0 * 1.7, 12.5)); t = [];
+    for (let i = 0; i <= 120; i++) {
+      const s = 0.006 + (i - 60) * 0.005; let lo = 1.4, hi = top;
+      for (let n = 0; n < 30; n++) { const v = (lo + hi) / 2; v * (w * s + k * v * v) < power ? (lo = v) : (hi = v); }
+      t.push(v0 / ((lo + hi) / 2));
+    }
+    RIDE_TABLES.set(key, t);
+  }
+  const x = clamp(g / 0.005 + 60, 0, 120), i = Math.min(119, Math.floor(x)); return t[i] + (t[i + 1] - t[i]) * (x - i);
+}
+
 /* ---------- pace strategies ----------
    Each returns a function (metres along route, seconds running) -> flat-ground pace in s/km. */
 const PLANS = {
@@ -195,7 +211,7 @@ const PLAN_DEFAULTS = {
   finish: { km: 3, quicker: 40 }, runwalk: { run: 9, walk: 1, walkPace: 660 },
   intervals: { warm: 2, reps: 6, rep: 800, quicker: 75, rec: 400, slower: 60 },
 };
-function makePacer(type, p, base, L, over = {}) {
+function makePacer(type, p, base, L, over = {}, quickest = 120) {
   let f;
   if (type === 'negative' || type === 'positive') {
     const k = ((type === 'negative' ? 1 : -1) * 2 * p.split) / 100;
@@ -215,17 +231,17 @@ function makePacer(type, p, base, L, over = {}) {
       return x % c < p.rep ? base - p.quicker : base + p.slower;
     };
   } else f = () => base;
-  return (d, t) => Math.max(120, over[Math.floor(d / 1000)] ?? f(d, t));
+  return (d, t) => Math.max(quickest, over[Math.floor(d / 1000)] ?? f(d, t));
 }
 /* Walk along the profile adding up time. Returns elapsed seconds at each sample, including stops and lights. */
-function simulate(P, pacer, { hills = 1, pauses = [], lights = [], lightWait = 0 } = {}) {
+function simulate(P, pacer, { hills = 1, pauses = [], lights = [], lightWait = 0, ride = false } = {}) {
   const T = new Float64Array(P.n + 1), M = new Float64Array(P.n + 1), pace = new Float64Array(P.n + 1);
   const ev = [...pauses.map(x => [x.d, x.s]), ...(lightWait ? lights.map(d => [d, lightWait]) : [])].filter(x => x[1] > 0).sort((a, b) => a[0] - b[0]);
   let run = 0, wait = 0, k = 0;
   while (k < ev.length && ev[k][0] <= 0) wait += ev[k++][1];
   T[0] = wait;
   for (let i = 1; i <= P.n; i++) {
-    const v = pacer((i - 0.5) * P.ds, run) * hillFactor(P.g[i], hills);
+    const flat = pacer((i - 0.5) * P.ds, run), v = flat * (ride ? 1 + (rideFactor(P.g[i], flat) - 1) * hills : hillFactor(P.g[i], hills));
     pace[i] = v; run += (v * P.ds) / 1000;
     while (k < ev.length && ev[k][0] <= i * P.ds + 1e-6) wait += ev[k++][1];
     T[i] = run + wait; M[i] = run;
@@ -234,18 +250,17 @@ function simulate(P, pacer, { hills = 1, pauses = [], lights = [], lightWait = 0
   return { T, M, pace, moving: run, waiting: wait, total: run + wait };
 }
 /* Base pace that makes the whole run, hills and stops included, take `target` seconds */
-function solveBase(target, build) {
-  let lo = 120, hi = 1500;
+function solveBase(target, build, lo = 120, hi = 1500) {
   if (build(lo) > target) return null;
   if (build(hi) < target) return null;
   for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2; build(m) < target ? (lo = m) : (hi = m); }
   return (lo + hi) / 2;
 }
 const sampleAt = (P, arr, d) => { const f = clamp(d / (P.ds || 1), 0, P.n), i = Math.min(P.n - 1, Math.floor(f)); return P.n ? arr[i] + (arr[i + 1] - arr[i]) * (f - i) : arr[0]; };
-function kmSplits(P, sim) {
+function kmSplits(P, sim, step = 1000) {
   const rows = [];
-  for (let a = 0; a < P.L - 1; a += 1000) {
-    const b = Math.min(P.L, a + 1000), t0 = sampleAt(P, sim.M, a), t1 = sampleAt(P, sim.M, b);
+  for (let a = 0; a < P.L - 1; a += step) {
+    const b = Math.min(P.L, a + step), t0 = sampleAt(P, sim.M, a), t1 = sampleAt(P, sim.M, b);
     rows.push({ km: a / 1000, len: b - a, secs: t1 - t0, pace: ((t1 - t0) / (b - a)) * 1000, end: sampleAt(P, sim.T, b), rise: sampleAt(P, P.e, b) - sampleAt(P, P.e, a) });
   }
   return rows;
@@ -355,11 +370,11 @@ const parsePace = s => { const m = /^\s*(\d{1,2})[:.](\d{1,2})\s*$/.exec(s) || /
 const parseDur = s => { const p = String(s).trim().split(':').map(Number); if (p.some(x => !Number.isFinite(x) || x < 0) || p.length < 2 || p.length > 3 || p.slice(1).some(x => x > 59)) return null; return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] < 10 ? p[0] * 3600 + p[1] * 60 : p[0] * 60 + p[1]; };
 const fmtKm = m => (m < 99950 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km';
 const escXml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function toGpx(name, track, stops, times, startMs) {
+function toGpx(name, track, stops, times, startMs, type = 'running') {
   const c = cumDist(track.pts);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Melbourne Run Planner" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${escXml(name)}</name></metadata>\n`
     + stops.map(s => `<wpt lat="${s.lat.toFixed(6)}" lon="${s.lon.toFixed(6)}"><name>${escXml(s.name)}</name></wpt>`).join('\n')
-    + `\n<trk><name>${escXml(name)}</name><type>running</type><trkseg>\n`
+    + `\n<trk><name>${escXml(name)}</name><type>${type}</type><trkseg>\n`
     + track.pts.map((p, i) => `<trkpt lat="${p[1].toFixed(6)}" lon="${p[0].toFixed(6)}">${p[2] == null ? '' : `<ele>${(+p[2]).toFixed(1)}</ele>`}${times ? `<time>${new Date(startMs + times(c[i]) * 1000).toISOString()}</time>` : ''}</trkpt>`).join('\n')
     + '\n</trkseg></trk>\n</gpx>\n';
 }
