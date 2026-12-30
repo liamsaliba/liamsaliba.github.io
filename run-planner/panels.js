@@ -62,11 +62,12 @@ $('b-gpx').onclick = () => {
   a.href = u; a.download = n.replace(/[^\w -]+/g, '').trim() + ' ' + (R.P.L / 1000).toFixed(1) + 'km.gpx'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
   toast('GPX downloaded. Import it into Garmin Connect as a course.');
 };
-const pack = () => ({ s: S.stops.map(s => [s.lat, s.lon, s.name, +s.via, s.pause]), e: S.end, o: S.opt, p: S.pace });
+const pack = () => { const g = pinnedLegs(); return { s: S.stops.map(s => [s.lat, s.lon, s.name, +s.via, s.pause]), e: S.end, o: S.opt, p: S.pace, ...(g.some(Boolean) ? { g } : {}) }; };
 function unpack(o) {
   S.stops = o.s.filter(a => Number.isFinite(a[0]) && Number.isFinite(a[1])).map(a => ({ ...mkStop([a[1], a[0]], String(a[2] || ''), !!a[3]), pause: +a[4] || 0 }));
   S.end = ['stop', 'loop', 'back'].includes(o.e) ? o.e : 'stop'; for (const k in S.opt) if (o.o && k in o.o) S.opt[k] = +o.o[k];
   if (o.p) loadPace(o.p);
+  loadPinned(o.g);
 }
 function loadPace(p) { const d = S.pace; for (const k of ['base', 'time', 'hills', 'light']) if (Number.isFinite(p[k])) d[k] = p[k]; if (p.goal === 'time' || p.goal === 'pace') d.goal = p.goal; if (PLANS[p.plan]) d.plan = p.plan; for (const k in d.params) for (const q in d.params[k]) if (p.params && p.params[k] && Number.isFinite(p.params[k][q])) d.params[k][q] = p.params[k][q]; d.over = {}; for (const k in p.over || {}) if (Number.isFinite(+p.over[k])) d.over[+k] = +p.over[k]; }
 const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -233,7 +234,7 @@ function useIdea(c) {
     S.end = c.kind === 'back' ? 'back' : 'loop';
     S.stops = at.map((i, k) => mkStop(t.pts[i], k ? (c.kind === 'back' && k === at.length - 1 ? 'Turnaround' : 'Shaping point') : c.start.n, k > 0 && !(c.kind === 'back' && k === at.length - 1)));
     if (c.kind === 'loop') S.stops.pop();
-    S.stops.forEach((s, k) => { const nx = S.stops[k + 1] || (S.end === 'loop' ? S.stops[0] : null); if (nx) legs.set(legKey([[s.lon, s.lat], [nx.lon, nx.lat]]), sliceTrack(t, at[k], at[k + 1])); });
+    S.stops.forEach((s, k) => { const nx = S.stops[k + 1] || (S.end === 'loop' ? S.stops[0] : null); if (nx) { const q = legKey([[s.lon, s.lat], [nx.lon, nx.lat]]), g = sliceTrack(t, at[k], at[k + 1]); legs.set(q, g); pinned.set(q, packTrack(g)); } });
   });
   if (c.start.soft || c.start.n === 'the spot you tapped') nameStop(S.stops[0].id);
   pick(null); shownIdea = null; tab('route'); detent('mid'); fit(t.pts); toast('Course loaded. Hold the line to reshape it.');
@@ -297,7 +298,7 @@ $('grip').addEventListener('keydown', e => { const o = ['low', 'mid', 'full'], i
   const m = /^#r=([\w-]+)$/.exec(location.hash), old = store.get('plan', null); let shared = false;
   if (old) { try { if (old.pace) loadPace(old.pace); if (old.when) Object.assign(S.when, old.when); if (S.when.mode !== 'now' && new Date(S.when.date + 'T' + S.when.time) < Date.now()) S.when.mode = 'now'; } catch { /* start fresh */ } }
   if (m) try { unpack(JSON.parse(unb64(m[1]))); shared = true; history.replaceState(null, '', location.pathname + location.search); } catch { toast('That shared link is damaged, so nothing was loaded.', 6000); }
-  if (!shared && old && Array.isArray(old.stops)) { S.stops = old.stops.map(s => ({ ...s, id: uid++ })); S.end = old.end || 'stop'; Object.assign(S.opt, old.opt); }
+  if (!shared && old && Array.isArray(old.stops)) { S.stops = old.stops.map(s => ({ ...s, id: uid++ })); S.end = old.end || 'stop'; Object.assign(S.opt, old.opt); try { loadPinned(old.legs); } catch { /* those legs get routed again */ } }
   $('want').value = store.get('want', 10);
   detent('mid'); syncOptions(); syncPace(); wantLabel(); renderSaved(); renderStops(); save(); show();
   await initMap(); route();

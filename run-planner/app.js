@@ -34,7 +34,7 @@ function change(fn) { undo.push(snap()); if (undo.length > 60) undo.shift(); red
 /* A new course starts from your pace again, not the last route's finish time */
 function fresh() { if (S.pace.goal === 'time') { S.pace.goal = 'pace'; syncPace(); } }
 function after() { save(); syncOptions(); renderStops(); route(); }
-function save() { store.set('plan', { stops: S.stops, end: S.end, opt: S.opt, pace: S.pace, when: S.when }); $('b-undo').disabled = !undo.length; $('b-redo').disabled = !redo.length; }
+function save() { store.set('plan', { stops: S.stops, end: S.end, opt: S.opt, pace: S.pace, when: S.when, legs: pinnedLegs() }); $('b-undo').disabled = !undo.length; $('b-redo').disabled = !redo.length; }
 $('b-undo').onclick = () => { if (undo.length) { redo.push(snap()); restore(undo.pop()); after(); } };
 $('b-redo').onclick = () => { if (redo.length) { undo.push(snap()); restore(redo.pop()); after(); } };
 const mkStop = (p, name, via = false) => ({ id: uid++, lon: +p[0].toFixed(6), lat: +p[1].toFixed(6), name: name || 'Point on the map', via, pause: 0 });
@@ -81,6 +81,11 @@ assign initialcost = if not footaccess then 1000000 else switch highway=traffic_
 `;
 const BR = 'https://brouter.de/brouter', VH = 'https://valhalla1.openstreetmap.de';
 const legs = new Map();
+/* Legs of a chosen course. Routing between its points again could take a shortcut, so their exact path is saved. */
+const pinned = new Map();
+const stopPairs = () => { const st = S.stops.map(s => [s.lon, s.lat]), out = st.slice(1).map((b, i) => [st[i], b]); if (S.end === 'loop' && st.length > 1) out.push([st[st.length - 1], st[0]]); return out; };
+const pinnedLegs = () => stopPairs().map(p => pinned.get(legKey(p)) || 0);
+function loadPinned(g) { if (Array.isArray(g)) stopPairs().forEach((p, i) => { if (typeof g[i] === 'string') { const t = unpackTrack(g[i]); if (t.pts.length > 1) { legs.set(legKey(p), t); pinned.set(legKey(p), g[i]); } } }); }
 const optKey = () => { const o = S.opt; return [o.main, o.scenic, o.flat, o.lit, o.nosteps, o.surf].join(''); };
 const ptKey = p => p[0].toFixed(5) + ',' + p[1].toFixed(5);
 const legKey = pts => optKey() + '|' + pts.map(ptKey).join('|');
@@ -135,13 +140,14 @@ async function valhalla(pts) {
 /* strict: for suggestions, fail rather than swap in a router that doesn't know path types */
 function fetchTrack(pts, live = () => true, strict = false) {
   const k = legKey(pts); if (legs.has(k)) return Promise.resolve(legs.get(k));
+  const back = pts.length === 2 && legKey([pts[1], pts[0]]); if (back && pinned.has(back) && legs.has(back)) { const t = reverseTrack(legs.get(back)); legs.set(k, t); pinned.set(k, packTrack(t)); return Promise.resolve(t); }
   return queued(async () => {
     if (!live()) throw new Stale(); if (legs.has(k)) return legs.get(k);
     let t, err;
     if (Date.now() > brDownUntil) try { t = await brouter(pts, live); } catch (e) { if (e instanceof Stale) throw e; err = e; if (!e.noPath) brDownUntil = Date.now() + 60000; }
     if (!t && strict && err && err.noPath) throw err;
     if (!t) try { t = await valhalla(pts); } catch (e) { throw err && err.noPath ? err : e; }
-    if (legs.size > 400) legs.delete(legs.keys().next().value);
+    if (legs.size > 400) for (const q of legs.keys()) if (!pinned.has(q)) { legs.delete(q); break; }
     legs.set(k, t); return t;
   });
 }

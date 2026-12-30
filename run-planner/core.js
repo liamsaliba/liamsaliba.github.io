@@ -25,6 +25,8 @@ function decodeLine(s) {
   return out;
 }
 
+function encodeNum(v) { v = v < 0 ? -2 * v - 1 : 2 * v; let s = ''; while (v > 31) { s += ALPHA[32 | (v & 31)]; v = Math.floor(v / 32); } return s + ALPHA[v]; }
+
 /* ---------- tracks ----------
    A track is {pts, cls, srf, lit, sig}. cls/srf/lit describe the edge *arriving* at each point
    (index 0 is a placeholder), sig marks points that are traffic lights. */
@@ -76,6 +78,30 @@ function trimTrack(t, m) {
     L += d; copyPt(o, t, i);
   }
   return o;
+}
+
+/* Small text form of a track, for saved routes and links. Drops points that change the line by under 2 m or the height by under 1 m. */
+function packTrack(t) {
+  const n = t.pts.length, keep = new Uint8Array(n), k = Math.cos(t.pts[0][1] * RAD) * 111195, code = i => t.cls[i] + 5 * (t.srf[i] + 3 * (t.lit[i] + 3 * t.sig[i]));
+  keep[0] = keep[n - 1] = 1; for (let i = 1; i < n - 1; i++) if (t.sig[i] || code(i) !== code(i + 1)) keep[i] = 1;
+  const cut = (a, b) => {
+    const A = t.pts[a], B = t.pts[b], dx = (B[0] - A[0]) * k, dy = (B[1] - A[1]) * 111195, L2 = dx * dx + dy * dy; let m = 1, mi = -1;
+    for (let i = a + 1; i < b; i++) {
+      const P = t.pts[i], x = (P[0] - A[0]) * k, y = (P[1] - A[1]) * 111195, f = L2 ? clamp((x * dx + y * dy) / L2, 0, 1) : 0;
+      const e = Math.max(Math.hypot(x - f * dx, y - f * dy) / 2, A[2] == null || P[2] == null || B[2] == null ? 0 : Math.abs(P[2] - A[2] - f * (B[2] - A[2]))); if (e > m) { m = e; mi = i; }
+    }
+    if (mi > 0) { keep[mi] = 1; cut(a, mi); cut(mi, b); }
+  };
+  for (let i = 1, a = 0; i < n; i++) if (keep[i]) { const b = i; cut(a, b); a = b; }
+  let s = t.pts[0][2] == null ? 'n' : 'e', la = 0, lo = 0, el = 0, co = 0;
+  for (let i = 0; i < n; i++) if (keep[i]) { const y = Math.round(t.pts[i][1] * 1e5), x = Math.round(t.pts[i][0] * 1e5), h = Math.round((t.pts[i][2] || 0) * 2), c = code(i); s += encodeNum(y - la) + encodeNum(x - lo) + encodeNum(h - el) + encodeNum(c - co); la = y; lo = x; el = h; co = c; }
+  return s;
+}
+function unpackTrack(s) {
+  const t = emptyTrack(), has = s[0] === 'e'; let i = 1, la = 0, lo = 0, el = 0, co = 0;
+  const next = () => { let v = 0, m = 1, d; do { d = ALPHA_I[s[i++]]; if (d === undefined) throw new Error('damaged route'); v += (d & 31) * m; m *= 32; } while (d > 31); return v % 2 ? -(v + 1) / 2 : v / 2; };
+  while (i < s.length) { la += next(); lo += next(); el += next(); co += next(); const q = Math.floor(co / 5); pushPt(t, [lo / 1e5, la / 1e5, has ? el / 2 : null], co % 5, q % 3, Math.floor(q / 3) % 3, Math.floor(q / 9)); }
+  return t;
 }
 
 /* ---------- reading routing replies ---------- */
