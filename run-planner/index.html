@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Melbourne Run Planner</title>
+<meta name="description" content="Plan runs on Melbourne's trails, paths and quiet streets, with hill-aware pacing, strategies and suggested courses from 2 to 50 km.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14201d" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23103c32'/%3E%3Cpath d='M7 23c5 0 4-7 9-7s4-7 9-7' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+</head>
+<body>
+<main id="map" aria-label="Map"></main>
+<div id="mapmsg" hidden></div>
+
+<div id="tools">
+  <button id="b-locate" title="Show my location" aria-label="Show my location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+  <button id="b-layers" title="Map layers" aria-label="Map layers" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5"/></svg></button>
+  <button id="b-undo" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button id="b-redo" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+</div>
+<div id="layers" hidden>
+  <label><input type="checkbox" id="l-trails" checked> Named trails</label>
+  <label><input type="checkbox" id="l-parkrun" checked> parkruns</label>
+  <label><input type="checkbox" id="l-tracks"> Athletics tracks</label>
+  <label><input type="checkbox" id="l-water"> Water and toilets (zoom in)</label>
+  <label><input type="checkbox" id="l-km" checked> Kilometre marks</label>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<section id="sheet" aria-label="Run plan">
+  <button id="grip" aria-label="Resize panel"><i></i></button>
+  <div id="head">
+    <div id="stats">
+      <p class="big"><b id="s-km">0.0</b><span>km</span></p>
+      <p class="big"><b id="s-time">0:00</b><span id="s-timel">running</span></p>
+      <p class="big"><b id="s-eta">&ndash;</b><span id="s-etal">finish</span></p>
+      <p class="big"><b id="s-up">0</b><span>m climb</span></p>
+    </div>
+    <div id="busy" hidden><i></i></div>
+  </div>
+  <div id="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="t-route" aria-controls="p-route" aria-selected="true">Route</button>
+    <button role="tab" id="t-pace" aria-controls="p-pace" aria-selected="false">Pace</button>
+    <button role="tab" id="t-ideas" aria-controls="p-ideas" aria-selected="false">Courses</button>
+    <button role="tab" id="t-places" aria-controls="p-places" aria-selected="false">Trails</button>
+  </div>
+
+  <div id="body">
+    <div class="pane" id="p-route" role="tabpanel" aria-labelledby="t-route">
+      <figure id="prof" hidden>
+        <figcaption id="prof-t"></figcaption>
+        <canvas id="chart" tabindex="0" role="img" aria-label="Elevation along the route"></canvas>
+        <div id="mix"></div>
+      </figure>
+      <ol id="stops"></ol>
+      <div class="find">
+        <input id="q" type="search" placeholder="Add a stop: place, trail or parkrun" autocomplete="off" aria-label="Add a stop" enterkeyhint="search">
+        <button id="b-here" class="ico" title="Add my location" aria-label="Add my location"><svg viewBox="0 0 24 24"><path d="m4 11 16-7-7 16-2-7-7-2Z"/></svg></button>
+        <ul id="hits" hidden></ul>
+      </div>
+      <p class="hint" id="howto">Tap the map to set a start, then tap where you're heading. Press and hold the line to bend it onto another street or trail.</p>
+      <div class="seg" id="ends" role="radiogroup" aria-label="How the run ends">
+        <button role="radio" data-v="stop" aria-checked="true">One way</button>
+        <button role="radio" data-v="loop" aria-checked="false">Back to start</button>
+        <button role="radio" data-v="back" aria-checked="false">Out and back</button>
+      </div>
+      <h2>Streets and paths</h2>
+      <div class="chips" id="opts">
+        <button data-o="main" aria-pressed="true">Avoid main roads</button>
+        <button data-o="scenic" aria-pressed="true">Prefer parks and water</button>
+        <button data-o="flat" aria-pressed="false">Avoid hills</button>
+        <button data-o="lit" aria-pressed="false">Prefer lit paths</button>
+        <button data-o="nosteps" aria-pressed="true">Avoid stairs</button>
+      </div>
+      <label class="row">Surface
+        <select id="surf"><option value="0">Any surface</option><option value="1">Prefer sealed</option><option value="2">Prefer gravel and dirt</option></select>
+      </label>
+      <div class="acts">
+        <button id="b-rev">Reverse</button>
+        <button id="b-save">Save route</button>
+        <button id="b-share">Copy link</button>
+        <button id="b-gpx">Download GPX</button>
+        <button id="b-clear" class="warn">Clear</button>
+      </div>
+      <div id="saved"></div>
+    </div>
+
+    <div class="pane" id="p-pace" role="tabpanel" aria-labelledby="t-pace" hidden>
+      <div class="seg" id="goal" role="radiogroup" aria-label="Plan by">
+        <button role="radio" data-v="pace" aria-checked="true">Set a pace</button>
+        <button role="radio" data-v="time" aria-checked="false">Set a finish time</button>
+      </div>
+      <div class="stepper" id="g-pace">
+        <button id="pace-" aria-label="5 seconds quicker">&minus;</button>
+        <input id="pace" inputmode="numeric" value="6:30" aria-label="Flat-ground pace, minutes and seconds per kilometre">
+        <button id="pace+" aria-label="5 seconds slower">+</button><span>per km on the flat</span>
+      </div>
+      <div class="stepper" id="g-time" hidden>
+        <input id="gtime" inputmode="numeric" value="1:00:00" aria-label="Target time, hours, minutes and seconds"><span id="gtime-l">for the whole run</span>
+      </div>
+      <p class="note" id="pace-n"></p>
+      <h2>Strategy</h2>
+      <div class="chips" id="plans"></div>
+      <p class="note" id="plan-n"></p>
+      <div id="plan-p"></div>
+      <h2>When</h2>
+      <div class="when">
+        <select id="when" aria-label="Start or arrival"><option value="now">Leave now</option><option value="leave">Leave at</option><option value="arrive">Finish by</option></select>
+        <input type="date" id="date" aria-label="Date" hidden><input type="time" id="time" aria-label="Time" hidden>
+      </div>
+      <h2>Hills and lights</h2>
+      <label class="row">Hills <select id="hills"><option value="1">Keep the effort even</option><option value="0.5">Push the hills a bit</option><option value="0">Ignore hills</option></select></label>
+      <label class="row">Wait at each set of lights <select id="lights"><option value="0">None</option><option value="10">10 sec</option><option value="20">20 sec</option><option value="30">30 sec</option><option value="45">45 sec</option></select></label>
+      <h2>Kilometre splits</h2>
+      <p class="note" id="split-n"></p>
+      <div id="splits"></div>
+    </div>
+
+    <div class="pane" id="p-ideas" role="tabpanel" aria-labelledby="t-ideas" hidden>
+      <label class="dist" for="want"><b id="want-v">10</b> km <span id="want-t"></span></label>
+      <input type="range" id="want" min="2" max="50" step="1" value="10">
+      <div class="ends"><span>2 km</span><span>50 km</span></div>
+      <div class="seg" id="shape" role="radiogroup" aria-label="Course shape">
+        <button role="radio" data-v="any" aria-checked="true">Any shape</button>
+        <button role="radio" data-v="loop" aria-checked="false">Loops</button>
+        <button role="radio" data-v="back" aria-checked="false">Out and back</button>
+      </div>
+      <label class="row">Start from <select id="from"><option value="me">My location</option><option value="start">Start of my route</option><option value="map">Middle of the map</option></select></label>
+      <button id="b-ideas" class="go">Find courses</button>
+      <p class="note" id="idea-n"></p>
+      <div id="ideas"></div>
+      <button id="b-more" hidden>Try other directions</button>
+    </div>
+
+    <div class="pane" id="p-places" role="tabpanel" aria-labelledby="t-places" hidden>
+      <div class="seg" id="kind" role="radiogroup" aria-label="Show">
+        <button role="radio" data-v="trails" aria-checked="true">Trails</button>
+        <button role="radio" data-v="parkrun" aria-checked="false">parkruns</button>
+        <button role="radio" data-v="tracks" aria-checked="false">Tracks</button>
+      </div>
+      <input id="pq" type="search" placeholder="Filter by name" aria-label="Filter by name" autocomplete="off">
+      <p class="note" id="place-n"></p>
+      <ul id="places"></ul>
+    </div>
+    <p id="credit">Routing by <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a>. Place search by <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a>. Map by <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>. Trails, tracks and streets &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Not affiliated with parkrun or Strava.</p>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+<script src="panels.js"></script>
+</body>
+</html>
