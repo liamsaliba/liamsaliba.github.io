@@ -45,85 +45,8 @@ let toastT = 0;
 function toast(msg, ms = 3800) { $('toast').innerHTML = `<div>${esc(msg)}</div>`; clearTimeout(toastT); toastT = setTimeout(() => ($('toast').innerHTML = ''), ms); }
 
 /* ---------- routing ----------
-   BRouter kills requests that arrive in parallel, so everything goes through one queue. */
-const PROFILE = `---context:global
-assign avoid_main = true
-assign prefer_lit = false
-assign scenic = true
-assign avoid_steps = true
-assign surface_pref = 0
-assign avoid_hills = false
-assign validForFoot = true
-assign processUnusedTags = true
-assign turnInstructionMode = 0
-assign downhillcost = if avoid_hills then 40 else 0
-assign downhillcutoff = 3
-assign uphillcost = if avoid_hills then 140 else 30
-assign uphillcutoff = 1.5
-assign elevationpenaltybuffer = 5
-assign elevationmaxbuffer = 10
-assign elevationbufferreduce = 0
-assign pass1coefficient = 1.5
-assign pass2coefficient = 0
----context:way
-assign turncost = 6
-assign initialcost = 0
-assign defaultaccess = switch access= not motorroad=yes switch or access=private access=no false true
-assign footaccess = switch foot= defaultaccess switch or foot=private foot=no false true
-assign unpaved = or surface=gravel or surface=fine_gravel or surface=dirt or surface=ground or surface=grass or surface=unpaved surface=compacted
-assign classcost = switch highway=footway switch footway=sidewalk 1.5 1.05 switch or highway=path highway=track 1.0 switch highway=cycleway 1.05 switch highway=pedestrian 1.1 switch highway=bridleway 1.2 switch highway=living_street 1.25 switch highway=residential 1.5 switch highway=service switch service=driveway 3 switch service=parking_aisle 3 1.7 switch highway=unclassified 1.7 switch highway=road 1.8 switch or highway=tertiary highway=tertiary_link if avoid_main then 2.3 else 1.6 switch or highway=secondary highway=secondary_link if avoid_main then 3.4 else 1.8 switch or highway=primary highway=primary_link if avoid_main then 4.5 else 2 switch or highway=trunk highway=trunk_link 6 3
-assign noise = if not avoid_main then 0 else switch estimated_noise_class= 0 switch estimated_noise_class=1 0.05 switch estimated_noise_class=2 0.1 switch estimated_noise_class=3 0.25 switch estimated_noise_class=4 0.45 switch estimated_noise_class=5 0.7 1
-assign green = if not scenic then 0 else min ( switch estimated_river_class= 0.3 switch or estimated_river_class=1 estimated_river_class=2 0.15 0 ) ( switch estimated_forest_class= 0.3 switch or estimated_forest_class=1 estimated_forest_class=2 0.15 0 )
-assign surf = switch equal surface_pref 1 ( if unpaved then 1.2 else 0 ) switch equal surface_pref 2 ( if ( or unpaved and surface= or highway=path highway=track ) then 0 else 0.8 ) 0
-assign dark = if not prefer_lit then 0 else switch lit=yes 0 switch lit=no 2 0.7
-assign costfactor = switch and highway= not route=ferry 10000 switch not footaccess 10000 switch or highway=motorway highway=motorway_link 10000 switch or highway=construction highway=proposed 10000 switch route=ferry 10000 switch highway=steps if avoid_steps then 12 else 2 add classcost add noise add green add surf dark
----context:node
-assign footaccess = switch foot= switch or access=private access=no false true switch or foot=private foot=no false true
-assign initialcost = if not footaccess then 1000000 else switch highway=traffic_signals 35 switch highway=crossing 8 0
-`;
-/* Cycling: bike paths first, then painted lanes and quiet streets; footpaths only where bikes are allowed */
-const RIDE_PROFILE = `---context:global
-assign avoid_main = true
-assign prefer_lit = false
-assign scenic = true
-assign avoid_steps = true
-assign surface_pref = 0
-assign avoid_hills = false
-assign validForBikes = true
-assign processUnusedTags = true
-assign turnInstructionMode = 0
-assign downhillcost = if avoid_hills then 60 else 20
-assign downhillcutoff = 2.5
-assign uphillcost = if avoid_hills then 160 else 60
-assign uphillcutoff = 1.5
-assign elevationpenaltybuffer = 5
-assign elevationmaxbuffer = 10
-assign elevationbufferreduce = 0
-assign pass1coefficient = 1.5
-assign pass2coefficient = 0
----context:way
-assign turncost = 30
-assign initialcost = 0
-assign defaultaccess = switch access= not motorroad=yes switch or access=private access=no false true
-assign ok = or bicycle=yes or bicycle=designated bicycle=permissive
-assign access2 = switch bicycle= switch vehicle= defaultaccess switch or vehicle=private vehicle=no false true switch or bicycle=private or bicycle=no bicycle=dismount false true
-assign walkable = switch foot= defaultaccess switch or foot=private foot=no false true
-assign lane = or cycleway=lane or cycleway=track or cycleway:left=lane or cycleway:left=track or cycleway:both=lane cycleway:both=track
-assign unpaved = or surface=gravel or surface=fine_gravel or surface=dirt or surface=ground or surface=grass or surface=unpaved surface=compacted
-assign classcost = switch highway=cycleway 1.0 switch highway=path if ok then 1.05 else 1.9 switch highway=footway if ok then 1.1 else 6 switch highway=pedestrian if ok then 1.6 else 6 switch highway=track 1.4 switch highway=bridleway 5 switch highway=living_street 1.3 switch highway=residential 1.35 switch highway=service switch or service=driveway service=parking_aisle 4 1.9 switch highway=unclassified 1.5 switch highway=road 1.6 switch or highway=tertiary highway=tertiary_link if lane then 1.45 else if avoid_main then 2.0 else 1.5 switch or highway=secondary highway=secondary_link if lane then 1.9 else if avoid_main then 3.0 else 1.7 switch or highway=primary highway=primary_link if lane then 2.6 else if avoid_main then 4.2 else 2.0 switch or highway=trunk highway=trunk_link 7 4
-assign wrongway = if reversedirection=yes then ( or oneway=yes junction=roundabout ) else oneway=-1
-assign contra = or cycleway=opposite or cycleway=opposite_lane oneway:bicycle=no
-assign onewaycost = if ( and wrongway not contra ) then 5 else 0
-assign noise = if not avoid_main then 0 else switch estimated_noise_class= 0 switch estimated_noise_class=1 0.03 switch estimated_noise_class=2 0.07 switch estimated_noise_class=3 0.15 switch estimated_noise_class=4 0.3 0.5
-assign green = if not scenic then 0 else min ( switch estimated_river_class= 0.2 0 ) ( switch estimated_forest_class= 0.2 0 )
-assign surf = switch equal surface_pref 1 ( if unpaved then 1.5 else 0 ) switch equal surface_pref 2 ( if unpaved then 0 else 0.5 ) if unpaved then 0.25 else 0
-assign dark = if not prefer_lit then 0 else switch lit=yes 0 switch lit=no 2 0.7
-assign costfactor = switch and highway= not route=ferry 10000 switch or highway=motorway highway=motorway_link 10000 switch or highway=construction highway=proposed 10000 switch route=ferry 10000 switch not access2 ( if walkable then 8 else 10000 ) switch highway=steps if avoid_steps then 60 else 15 add classcost add onewaycost add noise add green add surf dark
----context:node
-assign access2 = switch bicycle= switch or access=private access=no false true switch or bicycle=private bicycle=no false true
-assign initialcost = if not access2 then 1000000 else switch highway=traffic_signals 60 switch highway=crossing 8 0
-`;
-const BR = 'https://brouter.de/brouter', VH = 'https://valhalla1.openstreetmap.de';
+   Routes are worked out here in the browser, by router.js, one at a time so the page stays responsive. */
+const TILES = 'https://tiles.openfreemap.org/planet', DEMS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12', VH = 'https://valhalla1.openstreetmap.de';
 const legs = new Map();
 /* Legs of a chosen course. Routing between its points again could take a shortcut, so their exact path is saved. */
 const pinned = new Map();
@@ -141,43 +64,41 @@ function loadPinned(g, pl = S, all = false) {
 const optKey = (pl = S) => { const o = pl.opt; return (pl.mode === 'ride' ? 'b' : '') + [o.main, o.scenic, o.flat, o.lit, o.nosteps, o.surf].join(''); };
 const ptKey = p => p[0].toFixed(5) + ',' + p[1].toFixed(5);
 const legKey = (pts, pl = S) => optKey(pl) + '|' + pts.map(ptKey).join('|');
-let chain = Promise.resolve(), profiles = store.get('profiles', {}), brDownUntil = 0, brMs = 0;
-function queued(fn) { const p = chain.then(fn, fn); chain = p.then(() => sleep(120), () => sleep(120)); return p; }
+let chain = Promise.resolve(), netDownUntil = 0;
+function queued(fn) { const p = chain.then(fn, fn); chain = p.then(() => sleep(0), () => sleep(0)); return p; }
 class Stale extends Error {}
 async function get(url, opt = {}, ms = 30000) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
   try { const r = await fetch(url, { ...opt, signal: c.signal }); return { ok: r.ok, text: await r.text() }; } finally { clearTimeout(t); }
 }
-/* One uploaded profile per set of options. Passing options on each request is unreliable: the server
-   can answer with the settings of the request before it. */
-function profileText(pl) {
-  const o = pl.opt, v = { avoid_main: !!o.main, prefer_lit: !!o.lit, scenic: !!o.scenic, avoid_steps: !!o.nosteps, avoid_hills: !!o.flat, surface_pref: +o.surf };
-  return Object.entries(v).reduce((t, [k, x]) => t.replace(new RegExp(`assign ${k} = \\S+`), `assign ${k} = ${x}`), pl.mode === 'ride' ? RIDE_PROFILE : PROFILE);
+/* Map data for routing, loaded a tile at a time as routes need it and kept while the page is open */
+let NET = newNet(), DEM = new Map(), tileUrl = null;
+async function bytes(url, ms = 25000) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { signal: c.signal }); if (r.status === 404 || r.status === 204) return null; if (!r.ok) throw new Error('map data ' + r.status); return await r.arrayBuffer(); } finally { clearTimeout(t); } }
+async function inTurn(list, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) await fn(list[i++]); })); }
+async function need(list, live) {
+  if (!tileUrl) tileUrl = JSON.parse((await get(TILES)).text).tiles[0];
+  let todo = list.filter(([x, y]) => !NET.tiles.has(x * 20000 + y)); if (!todo.length) return;
+  if (NET.tiles.size + todo.length > 280) { NET = newNet(); DEM.clear(); todo = list; } /* start again rather than fill the phone's memory */
+  const N = NET, hs = typeof DecompressionStream === 'undefined' ? [] : [...new Set(list.map(([x, y]) => (x >> 2) * 5000 + (y >> 2)))].filter(k => !DEM.has(k));
+  await Promise.all([
+    inTurn(todo, 4, async ([x, y]) => { if (!live()) throw new Stale(); const b = await bytes(tileUrl.replace('{z}', 14).replace('{x}', x).replace('{y}', y)); if (!live()) throw new Stale(); addTile(N, b ? readTile(b, ['transportation', 'landcover', 'park', 'water', 'waterway']) : {}, x, y); await sleep(0); }),
+    inTurn(hs, 2, async k => { try { const b = await bytes(`${DEMS}/${Math.floor(k / 5000)}/${k % 5000}.png`, 12000); if (b) DEM.set(k, await readPng(b)); } catch { /* the route still works without heights */ } }),
+  ]);
 }
-async function profile4(key, pl, fresh) {
-  const p = profiles[key]; if (p && !fresh && Date.now() - p.t < 6 * 3600e3) return p.id;
-  const r = await get(BR + '/profile', { method: 'POST', body: profileText(pl) }), id = JSON.parse(r.text).profileid; if (!id) throw new Error('profile rejected');
-  profiles[key] = { id, t: Date.now() }; store.set('profiles', profiles); return id;
-}
-async function brouter(pts, live, pl) {
-  const key = optKey(pl);
-  let renewed = false;
-  for (let tries = 0; ; tries++) {
-    if (!live()) throw new Stale();
-    const id = await profile4(key, pl), t0 = Date.now();
-    const r = await get(`${BR}?lonlats=${pts.map(p => p[0].toFixed(6) + ',' + p[1].toFixed(6)).join('|')}&profile=${id}&alternativeidx=0&format=geojson`); brMs = Date.now() - t0;
-    let j = null; try { j = JSON.parse(r.text); } catch { /* error replies are plain text */ }
-    if (j && j.features) return parseBrouter(j);
-    if (/watchdog|too many|timeout/i.test(r.text)) {
-      /* Long multi-point requests get killed when the server is busy, so take them a leg at a time */
-      if (tries && pts.length > 2) { const out = []; for (let i = 1; i < pts.length; i++) { out.push(await brouter([pts[i - 1], pts[i]], live, pl)); await sleep(150); } return joinTracks(out).track; }
-      if (tries < 4) { await sleep(1200 * (tries + 1)); continue; }
+async function netRoute(pts, live, pl) {
+  const ride = pl.mode === 'ride', o = pl.opt, out = [];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], d = dist(a, b); if (d < 3) continue; let way = null;
+    for (const wide of [1, 2.6]) { /* look further afield if the first try finds nothing, or a silly detour */
+      await need(tilesFor(a, b, wide), live); if (!live()) throw new Stale();
+      const N = NET, f = costs(N, o, ride), A = snapTo(N, a, f), B = snapTo(N, b, f), w = A && B ? findWay(N, A, B, o, ride, DEM.size ? n => heightAt(DEM, N.nx[n], N.ny[n]) : null) : null;
+      if (w) way = wayTrack(N, w.steps, DEM.size ? (x, y) => heightAt(DEM, x, y) : null); if (way && w.steps.reduce((s, q) => s + Math.abs(q[2] - q[1]), 0) < d * 2.5 + 1200) break;
     }
-    if (!renewed && !/not mapped|island|no track|not found/i.test(r.text)) { renewed = true; await profile4(key, pl, true); continue; }
-    const e = new Error(r.text.slice(0, 120)); e.noPath = /not mapped|island|no track|not found/i.test(r.text); throw e;
+    if (!way) { const e = new Error('no path'); e.noPath = true; throw e; } if (way.pts.length > 1) out.push(way);
   }
+  if (!out.length) { const e = new Error('no path'); e.noPath = true; throw e; } return joinTracks(out).track;
 }
-/* Backup router: no path types, but keeps the app working if BRouter is unavailable */
+/* Backup router: no path types, but keeps the app working if the map data won't load */
 async function valhalla(pts, pl = S) {
   const o = pl.opt, ride = pl.mode === 'ride', body = { locations: pts.map((p, i) => ({ lon: p[0], lat: p[1], type: i && i < pts.length - 1 ? 'through' : 'break' })), costing: ride ? 'bicycle' : 'pedestrian', directions_type: 'none',
     costing_options: ride ? { bicycle: { bicycle_type: 'Hybrid', use_roads: o.main ? 0.1 : 0.5, use_hills: o.flat ? 0.1 : 0.5 } } : { pedestrian: { walkway_factor: 0.6, sidewalk_factor: 0.9, step_penalty: o.nosteps ? 120 : 10, use_hills: o.flat ? 0.1 : 0.5, use_lit: o.lit ? 1 : 0 } } };
@@ -196,10 +117,10 @@ function fetchTrack(pts, live = () => true, strict = false, plan = S) {
   return queued(async () => {
     if (!live()) throw new Stale(); if (legs.has(k)) return legs.get(k);
     let t, err;
-    if (Date.now() > brDownUntil) try { t = await brouter(pts, live, pl); } catch (e) { if (e instanceof Stale) throw e; err = e; if (!e.noPath) brDownUntil = Date.now() + 60000; }
+    if (Date.now() > netDownUntil) try { t = await netRoute(pts, live, pl); } catch (e) { if (e instanceof Stale) throw e; err = e; if (!e.noPath) netDownUntil = Date.now() + 30000; }
     if (!t && strict && err && err.noPath) throw err;
     if (!t) try { t = await valhalla(pts, pl); } catch (e) { throw err && err.noPath ? err : e; }
-    if (t.backup) return t; /* ask again next time, in case the main router is back */
+    if (t.backup) return t; /* ask again next time, in case the map data loads */
     if (legs.size > 400) for (const q of legs.keys()) if (!pinned.has(q)) { legs.delete(q); break; }
     legs.set(k, t); return t;
   });
@@ -212,11 +133,11 @@ async function route() {
   if (!pairs.length) { R = null; $('busy').hidden = true; show(); return; }
   $('busy').hidden = false;
   const out = []; let bad = 0, done = false;
-  /* When the main router is slow, draw a quick route meanwhile and swap in the real one when it lands */
+  /* When map data is slow to load, draw a quick route meanwhile and swap in the real one when it's ready */
   const quick = setTimeout(async () => {
     const q = [...out];
     for (let i = q.length; i < pairs.length; i++) { const p = pairs[i].map(s => [s.lon, s.lat]), k = legs.get(legKey(p)); try { q[i] = dist(...p) < 3 ? null : k || (await valhalla(p, S)); } catch { return; } if (!live() || done) return; }
-    const j = joinTracks(q); if (j.track.pts.length > 1) { build(j.track, j.starts); toast('The routing service is slow right now. This is a quick route while the runner-friendly one loads.', 7000); }
+    const j = joinTracks(q); if (j.track.pts.length > 1) { build(j.track, j.starts); toast('The map data is still loading. This is a quick route until the runner-friendly one is ready.', 7000); }
   }, 4500);
   for (const [a, b] of pairs) {
     const A = [a.lon, a.lat], B = [b.lon, b.lat];
@@ -281,7 +202,7 @@ function renderMix() {
   if (!R) { $('mix').innerHTML = ''; return; }
   const { cls, L, srf, lit, lights } = R.mx, pc = x => Math.round((100 * x) / L);
   $('mix').innerHTML = '<ul>' + cls.map((m, i) => (pc(m) ? `<li><i style="--c:var(--c${i})"></i>${i === 0 && S.mode === 'ride' ? 'Bike path or trail' : CLASS_NAMES[i]}<b>${pc(m)}%</b></li>` : '')).join('') + '</ul>'
-    + (cls[4] / L > 0.5 ? '<p>This came from the backup router, which doesn\u2019t know path types, surfaces or traffic lights.</p>' : `<p>${lights ? `${lights} set${lights > 1 ? 's' : ''} of traffic lights` : 'No traffic lights mapped'}, ${srf[2] / L > 0.03 ? pc(srf[2]) + '% gravel or dirt' : 'sealed or unlisted surface'}${lit[1] / L > 0.05 ? `, at least ${pc(lit[1])}% lit` : ''}.</p>`);
+    + (cls[4] / L > 0.5 ? '<p>This came from the backup router, which doesn\u2019t know path types, surfaces or road crossings.</p>' : `<p>${lights ? `${lights} main road crossing${lights > 1 ? 's' : ''}` : 'No main roads to cross'}, ${srf[2] / L > 0.03 ? pc(srf[2]) + '% gravel or dirt' : 'sealed or unlisted surface'}.</p>`);
 }
 const letter = i => { let k = 0; for (let j = 0; j < i; j++) if (!S.stops[j].via) k++; return String.fromCharCode(65 + (k % 26)); };
 const IC = {
@@ -355,7 +276,7 @@ function drawChart() {
   for (let i = 1, a = 0; i <= P.n; i++) if (i === P.n || P.cls[i + 1] !== P.cls[i]) { cx.fillStyle = css('--c' + P.cls[i]); cx.fillRect(X(a * P.ds), strip, Math.max(1, X(i * P.ds) - X(a * P.ds)), 6); a = i; }
   const km = P.L / 1000, tick = [1, 2, 5, 10, 20].find(t => km / t <= W / 46) || 50;
   cx.fillStyle = css('--mute'); cx.textBaseline = 'alphabetic'; cx.textAlign = 'center';
-  for (let k = tick; k < km - tick * 0.3; k += tick) cx.fillText(k, X(k * 1000), H - 3);
+  for (let k = tick; X(k * 1000) < W - r - 64; k += tick) cx.fillText(k, X(k * 1000), H - 3);
   cx.textAlign = 'left'; cx.fillText('0', l, H - 3); cx.textAlign = 'right'; cx.fillText(km.toFixed(1) + ' km', W - r, H - 3);
   const d = hoverD ?? (onRoute ? onRoute.d : null);
   if (d != null) { cx.strokeStyle = css('--ink'); cx.lineWidth = 1; cx.beginPath(); cx.moveTo(X(d), top - 4); cx.lineTo(X(d), strip + 6); cx.stroke(); cx.fillStyle = css('--ink'); cx.beginPath(); cx.arc(X(d), Y(sampleAt(P, P.e, d)), 5, 0, 7); cx.fill(); cx.strokeStyle = css('--bg'); cx.lineWidth = 2; cx.stroke(); }

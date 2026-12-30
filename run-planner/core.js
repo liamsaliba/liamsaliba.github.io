@@ -29,7 +29,7 @@ function encodeNum(v) { v = v < 0 ? -2 * v - 1 : 2 * v; let s = ''; while (v > 3
 
 /* ---------- tracks ----------
    A track is {pts, cls, srf, lit, sig}. cls/srf/lit describe the edge *arriving* at each point
-   (index 0 is a placeholder), sig marks points that are traffic lights. */
+   (index 0 is a placeholder), sig marks points where the route crosses a main road. */
 const CLS = { trail: 0, foot: 1, quiet: 2, busy: 3, unknown: 4 };
 const emptyTrack = () => ({ pts: [], cls: [], srf: [], lit: [], sig: [] });
 function pushPt(t, p, c = 4, s = 0, l = 0, g = 0) { t.pts.push(p); t.cls.push(c); t.srf.push(s); t.lit.push(l); t.sig.push(g); }
@@ -105,36 +105,6 @@ function unpackTrack(s) {
 }
 
 /* ---------- reading routing replies ---------- */
-const SEALED = /^(asphalt|concrete|paved|paving_stones|sett|concrete:.*|chipseal|bricks?|wood|metal|tartan|rubber)$/;
-function classify(tags) {
-  const t = {};
-  for (const kv of (tags || '').split(' ')) { const i = kv.indexOf('='); if (i > 0) t[kv.slice(0, i)] = kv.slice(i + 1); }
-  const h = t.highway || '';
-  let c = 4;
-  if (/^(path|track|cycleway|pedestrian|bridleway|steps|corridor)$/.test(h)) c = 0;
-  else if (h === 'footway') c = /^(sidewalk|crossing|traffic_island)$/.test(t.footway || '') ? 1 : 0;
-  else if (/^(residential|living_street|service|unclassified|road)$/.test(h)) c = 2;
-  else if (/^(tertiary|secondary|primary|trunk)/.test(h)) c = 3;
-  return { c, s: !t.surface ? 0 : SEALED.test(t.surface) ? 1 : 2, l: t.lit === 'no' ? 2 : t.lit ? 1 : 0 };
-}
-function parseBrouter(j) {
-  const f = j.features[0], C = f.geometry.coordinates, M = f.properties.messages || [], H = M[0] || [];
-  const iX = H.indexOf('Longitude'), iY = H.indexOf('Latitude'), iW = H.indexOf('WayTags'), iN = H.indexOf('NodeTags');
-  const t = emptyTrack();
-  for (const c of C) pushPt(t, [c[0], c[1], c[2] == null ? null : c[2]]);
-  let at = 0;
-  for (const row of M.slice(1)) {
-    const x = +row[iX], y = +row[iY];
-    let k = -1;
-    for (let i = at + 1; i < C.length; i++) if (Math.round(C[i][0] * 1e6) === x && Math.round(C[i][1] * 1e6) === y) { k = i; break; }
-    if (k < 0) continue;
-    const q = classify(row[iW]);
-    for (let i = at + 1; i <= k; i++) { t.cls[i] = q.c; t.srf[i] = q.s; t.lit[i] = q.l; }
-    if (/traffic_signals/.test(row[iN] || '')) t.sig[k] = 1;
-    at = k;
-  }
-  return t;
-}
 function decodePolyline6(s) {
   let i = 0, la = 0, lo = 0; const out = [];
   const next = () => { let r = 0, sh = 0, b; do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32); return r & 1 ? ~(r >> 1) : r >> 1; };

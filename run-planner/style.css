@@ -142,5 +142,5 @@ a{color:inherit}
  #sheet{left:12px;right:auto;top:12px;bottom:12px;width:410px;height:auto!important;border-radius:16px}
  #grip{display:none}#head{padding-top:16px}#toast{left:434px}#mapmsg{inset:0 0 0 420px}
 }
-@media (max-width:400px){#tabs{padding:0 4px}#tabs button{font-size:15px}}@media (max-width:360px){.big b{font-size:29px}}
+@media (max-width:400px){#tabs{padding:0 4px}#tabs button{font-size:15px}}@media (max-width:374px){.big b{font-size:29px}#stats{gap:8px}#stats.long .big b{font-size:24px}.hill b{font-size:18px}.hill svg{width:14px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:0s!important;transition:none!important}}

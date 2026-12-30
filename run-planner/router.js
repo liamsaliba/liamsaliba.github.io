@@ -138,7 +138,7 @@ const geoEnd = (N, e) => (e + 1 < N.g0.length ? N.g0[e + 1] : N.gx.length);
 
 /* ---------- how pleasant each kind of way is ---------- */
 const FOOT = o => [1, 1.05, 1.4, 1.15, o.nosteps ? 12 : 2, 1.2, 1.55, 1.8, 1.6, 3, o.main ? 2.3 : 1.6, o.main ? 3.4 : 1.8, o.main ? 4.5 : 2, o.main ? 6 : 3, 1.2];
-const RIDE = o => [1.05, 1, 1.1, 1.6, o.nosteps ? 60 : 15, 5, 1.35, 1.9, 1.7, 4, o.main ? 2 : 1.5, o.main ? 3 : 1.7, o.main ? 4.2 : 2, o.main ? 7 : 4, 2];
+const RIDE = o => [1.05, 1, 1.1, 1.6, o.nosteps ? 60 : 15, 5, 1.35, 1.9, 1.7, 4, o.main ? 1.75 : 1.4, o.main ? 2.5 : 1.6, o.main ? 3.6 : 1.9, o.main ? 6.5 : 4, 2];
 const EDGE_NO = 1e7;
 function costs(N, o, ride) {
   const base = (ride ? RIDE : FOOT)(o), pref = +o.surf || 0;
@@ -148,7 +148,7 @@ function costs(N, o, ride) {
       if (w.bike === 5 || (w.one && (w.one > 0) === back && k > 5 && w.bike !== 2)) { if (w.bike === 5 || k > 10) return EDGE_NO; f += 5; }
       if (w.bike === 3) f = Math.max(f, 8); else if (k === 2 && !w.bike) f = 6; else if (k === 3 && !w.bike) f = 6; else if (k === 0 && !w.bike) f = 1.7; if (w.bike === 4) f *= 1.5; if (w.bike === 2 && k > 5) f *= 0.85;
     } else { if (w.foot === 5) return EDGE_NO; if (k === 2 && grn > 0.5) f = 1.05; if (w.foot === 2) f *= 6; else if (w.foot === 3) f *= 3; else if (w.foot === 4) f *= 1.3; }
-    if (o.main && !(k > 10 && k < 14)) f += (ride ? 0.2 : 0.4) * N.nse[e]; if (o.scenic) f += (ride ? 0.2 : 0.35) * (1 - grn);
+    if (o.main && !(k > 10 && k < 14)) f += (ride ? 0.1 : 0.35) * N.nse[e]; if (o.scenic) f += (ride ? 0.15 : 0.3) * (1 - grn);
     if (pref === 1 && w.srf === 2) f += ride ? 1.5 : 1.2; if (pref === 2 && w.srf !== 2 && !(k === 0 && !w.srf)) f += ride ? 0.5 : 0.8; if (!pref && ride && w.srf === 2) f += 0.25;
     return f;
   };
@@ -176,7 +176,7 @@ function snapTo(N, p, fac, maxM = 500) {
 /* A* from one snapped point to another. ele, when given, returns the height at a node. */
 function findWay(N, A, B, o, ride, ele) {
   const fac = costs(N, o, ride), n = N.nx.length, g = new Float64Array(n).fill(Infinity), via = new Int32Array(n).fill(-1), done = new Uint8Array(n), hf = [], hn = [], u = unitM(A.y);
-  const h = i => Math.hypot(N.nx[i] - B.x, N.ny[i] - B.y) * u * 1.05, turn = ride ? 18 : 8, cross = ride ? 45 : 30, up = o.flat ? (ride ? 160 : 140) : ride ? 60 : 30, down = o.flat ? (ride ? 60 : 40) : ride ? 20 : 0;
+  const h = i => Math.hypot(N.nx[i] - B.x, N.ny[i] - B.y) * u * 1.05, turn = ride ? 14 : 8, cross = ride ? 35 : 30, up = o.flat ? (ride ? 160 : 140) : ride ? 60 : 30, down = o.flat ? (ride ? 60 : 40) : ride ? 20 : 0;
   const push = (i, f) => { let k = hf.length; hf.push(f); hn.push(i); while (k) { const p = (k - 1) >> 1; if (hf[p] <= f) break; hf[k] = hf[p]; hn[k] = hn[p]; k = p; } hf[k] = f; hn[k] = i; };
   const pop = () => { const r = hn[0], f = hf.pop(), i = hn.pop(), m = hf.length; if (m) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= m) break; if (c + 1 < m && hf[c + 1] < hf[c]) c++; if (hf[c] >= f) break; hf[k] = hf[c]; hn[k] = hn[c]; k = c; } hf[k] = f; hn[k] = i; } return r; };
   const fA = fac(A.e, true), rA = fac(A.e, false), fB = fac(B.e, false), rB = fac(B.e, true), a = N.a, b = N.b, set = (i, c, v) => { if (c < g[i]) { g[i] = c; via[i] = v; push(i, c + h(i)); } }; let best = Infinity, end = -1;

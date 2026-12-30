@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css?v=21da2174" rel="stylesheet">
+<link href="style.css?v=f2a9b565" rel="stylesheet">
 </head>
 <body>
 <main id="map" aria-label="Map"></main>
@@ -82,7 +82,6 @@
         <button data-o="main" aria-pressed="true">Avoid main roads</button>
         <button data-o="scenic" aria-pressed="true">Prefer parks and water</button>
         <button data-o="flat" aria-pressed="false">Avoid hills</button>
-        <button data-o="lit" aria-pressed="false">Prefer lit paths</button>
         <button data-o="nosteps" aria-pressed="true">Avoid stairs</button>
       </div>
       <label class="row">Surface
@@ -123,9 +122,9 @@
         <select id="when" aria-label="Start or arrival"><option value="now">Leave now</option><option value="leave">Leave at</option><option value="arrive">Finish by</option></select>
         <input type="date" id="date" aria-label="Date" hidden><input type="time" id="time" aria-label="Time" hidden>
       </div>
-      <h2>Hills and lights</h2>
+      <h2>Hills and crossings</h2>
       <label class="row">Hills <select id="hills"><option value="1">Keep the effort even</option><option value="0.5">Push the hills a bit</option><option value="0">Ignore hills</option></select></label>
-      <label class="row">Wait at each set of lights <select id="lights"><option value="0">None</option><option value="10">10 sec</option><option value="20">20 sec</option><option value="30">30 sec</option><option value="45">45 sec</option></select></label>
+      <label class="row">Wait at each main road <select id="lights"><option value="0">None</option><option value="10">10 sec</option><option value="20">20 sec</option><option value="30">30 sec</option><option value="45">45 sec</option></select></label>
       <h2 id="split-h">Kilometre splits</h2>
       <p class="note" id="split-n"></p>
       <div id="splits"></div>
@@ -169,15 +168,16 @@
       <p class="note" id="place-n"></p>
       <ul id="places"></ul>
     </div>
-    <p id="credit">Routing by <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a>. Place search by <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a>. Map by <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>. Trails, tracks and streets &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Not affiliated with parkrun or Strava.</p>
+    <p id="credit">Routes are worked out in your browser from OpenStreetMap data. Place search by <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a>. Map by <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> and OpenMapTiles. Heights from <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>. Trails, tracks and streets &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Not affiliated with parkrun or Strava.</p>
   </div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="data.js?v=7bdc07f8"></script>
-<script src="core.js?v=da2109dd"></script>
-<script src="app.js?v=65521c4b"></script>
+<script src="core.js?v=ffb2d89c"></script>
+<script src="router.js?v=91507ffe"></script>
+<script src="app.js?v=e00ff2e4"></script>
 <script src="day.js?v=d9cda40c"></script>
-<script src="panels.js?v=444f54ad"></script>
+<script src="panels.js?v=34b6f1e0"></script>
 </body>
 </html>

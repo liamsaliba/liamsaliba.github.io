@@ -178,7 +178,7 @@ function ideaJobs(s, L) {
     TRAILS.filter(t => t.loop).forEach(t => { const q = nearestOnLine(t.lines[0], s.p), lap = t.km * 1000, n = Math.round((L - 2.6 * q.d) / lap); if (n >= 1 && n <= 5 && q.d * 2.6 < L * 0.7 && Math.abs(2.6 * q.d + n * lap - L) < L * 0.15) laps.push(() => lapRun(s, t, n)); });
     const b0 = (spin * 37 + 20) % 360; for (const a of [0, 180, 90, 270]) loops.push(() => loopRun(s, L, b0 + a, (a / 90 + spin) % 2 === 0));
   }
-  const jobs = []; if (!spin) jobs.push(...laps.slice(0, 1)); for (let i = 0; i < 6; i++) { if (out[i]) jobs.push(out[i]); if (loops[i]) jobs.push(loops[i]); } return jobs.slice(0, 5);
+  const jobs = []; if (!spin) jobs.push(...laps.slice(0, 1)); for (let i = 0; i < 6; i++) { if (out[i]) jobs.push(out[i]); if (loops[i]) jobs.push(loops[i]); } return jobs.slice(0, 8);
 }
 const dense = (l, a, b, step) => { const out = []; for (let d = step; ; d += step) { const p = alongLine(l, a, b, d); if (!p) break; out.push(p); } return out; };
 async function outBack(s, L, c, live = ideaLive()) {
@@ -195,12 +195,12 @@ async function outFar(s, L, p, live = ideaLive()) {
 }
 async function loopRun(s, L, bearing, cw, live = ideaLive()) {
   let k = 1, best = null;
-  for (let i = 0, miss = 0; i < 3; i++) {
+  for (let i = 0, miss = 0; i < 5; i++) {
     const v = loopVias(s.p, L * k, bearing + miss * 17, cw, TI); if (v.length < 2) break;
     let t; try { t = despur(await fetchTrack([s.p, ...v, s.p], live, true)); } catch (e) { if (e.noPath && miss++ < 2) { k *= 1.04; i--; continue; } if (e.noPath) break; throw e; }
     const len = trackLen(t);
     if (!best || Math.abs(len - L) < Math.abs(best.len - L)) best = { kind: 'loop', fwd: t, len };
-    if (Math.abs(len / L - 1) < (brMs > 4000 ? 0.13 : 0.08)) break; k = clamp(k * (L / len), 0.3, 2.2);
+    if (Math.abs(len / L - 1) < 0.07) break; k = clamp(k * (L / len), 0.3, 2.2);
   }
   return best && Math.abs(best.len / L - 1) < 0.14 ? best : null;
 }
@@ -229,12 +229,12 @@ async function findIdeas(more) {
   go(s.p, clamp(14.6 - Math.log2(L / 3000), 9.5, 14.5));
   const jobs = ideaJobs(s, L); let fails = 0;
   for (let i = 0; i < jobs.length; i++) {
-    $('idea-n').textContent = `Checking real paths: course ${i + 1} of ${jobs.length}\u2026${brMs > 4000 ? ' The routing service is slow right now.' : ''}`; $('busy').hidden = false;
+    $('idea-n').textContent = `Checking real paths: course ${i + 1} of ${jobs.length}\u2026`; $('busy').hidden = false;
     try { const c = await jobs[i](); if (n !== ideaN) return; const f = c && finishIdea(c, s, L); if (f && !ideas.some(x => similar(x, f))) { ideas.push(f); ideas.sort((a, b) => b.score - a.score); renderIdeas(); if (ideas.length === 1) preview(0); } }
     catch (e) { if (e instanceof Stale || n !== ideaN) return; fails++; }
   }
   ideaBusy = false; $('busy').hidden = true; $('b-ideas').disabled = false; $('b-more').hidden = !ideas.length;
-  $('idea-n').textContent = ideas.length ? `${ideas.length} course${ideas.length > 1 ? 's' : ''} from ${s.n === 'My location' ? 'your location' : s.n.charAt(0).toLowerCase() === 'm' ? 'the middle of the map' : s.n}, best for ${S.mode === 'ride' ? 'cycling' : 'running'} first.` : fails ? 'The routing service isn\u2019t answering. Wait a minute and try again.' : 'Nothing close to that distance from here. Try another distance or shape.';
+  $('idea-n').textContent = ideas.length ? `${ideas.length} course${ideas.length > 1 ? 's' : ''} from ${s.n === 'My location' ? 'your location' : s.n.charAt(0).toLowerCase() === 'm' ? 'the middle of the map' : s.n}, best for ${S.mode === 'ride' ? 'cycling' : 'running'} first.` : fails ? 'The map data isn\u2019t loading. Check your connection and try again.' : 'Nothing close to that distance from here. Try another distance or shape.';
 }
 function similar(a, b) { if (Math.abs(a.P.L - b.P.L) > 1500) return false; let k = 0, n = 0; for (let i = 0; i <= b.P.n; i += 12) { n++; const p = [b.P.lon[i], b.P.lat[i]]; for (let j = 0; j <= a.P.n; j += 4) if (dist(p, [a.P.lon[j], a.P.lat[j]]) < 60) { k++; break; } } return k / n > 0.85; }
 function thumb(t) {
