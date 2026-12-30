@@ -246,7 +246,7 @@ function ideaTime(c) { const p = S.pace; return simulate(c.P, pacerOf(S, baseOf(
 function renderIdeas() {
   $('ideas').innerHTML = ideas.map((c, i) => `<article data-i="${i}" class="${c === shownIdea ? 'on' : ''}">${thumb(c.fwd)}<div><h3>${esc(c.name)}</h3><p>${fmtKm(c.P.L)}, ${fmtDur(ideaTime(c))}, ${hillText(c.P)}, heads ${c.dir}</p>
     <div class="strip" title="${c.mx.cls.map((m, k) => (m ? CLASS_NAMES[k] + ' ' + Math.round((100 * m) / c.mx.L) + '%' : '')).filter(Boolean).join(', ')}">${c.mx.cls.map((m, k) => (m / c.mx.L > 0.01 ? `<i style="--c:var(--c${k});flex:${m.toFixed(0)}"></i>` : '')).join('')}</div>
-    <p>${c.unsure ? `About ${Math.round(100 * c.named)}% on named trails. Path types aren\u2019t loaded` : `${Math.round((100 * c.mx.cls[0]) / c.mx.L)}% trail or park path`}${c.mx.cls[3] / c.mx.L > 0.02 ? `, ${Math.round((100 * c.mx.cls[3]) / c.mx.L)}% main road` : ''}${c.mx.lights ? `, ${c.mx.lights} traffic light${c.mx.lights > 1 ? 's' : ''}` : ''}</p>
+    <p>${c.unsure ? `About ${Math.round(100 * c.named)}% on named trails. Path types aren\u2019t loaded` : `${Math.round((100 * c.mx.cls[0]) / c.mx.L)}% trail or park path`}${c.mx.cls[3] / c.mx.L > 0.02 ? `, ${Math.round((100 * c.mx.cls[3]) / c.mx.L)}% main road` : ''}${c.mx.lights ? `, ${c.mx.lights} main road crossing${c.mx.lights > 1 ? 's' : ''}` : ''}</p>
     <div class="bt"><button data-k="see">Show on map</button><button data-k="use" class="use">Use this course</button></div></div></article>`).join('');
 }
 let shownIdea = null;

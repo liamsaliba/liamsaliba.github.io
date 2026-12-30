@@ -12,7 +12,7 @@ const dayFmt = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeri
 const clock = ms => clockFmt.format(ms + 30000).replace(' ', '\u00a0').toLowerCase();
 const clockDay = ms => clock(ms) + (new Date(ms).toDateString() === new Date().toDateString() ? '' : ' ' + dayFmt.format(ms));
 const isoDay = d => { d = new Date(d); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
-const isoTime = d => { d = new Date(d); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+const isoTime = d => { d = new Date(+d + 30000); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
 const hillText = P => `\u2191${Math.round(P.up)} \u2193${Math.round(P.down)} m`;
 const CLASS_NAMES = ['Trail or park', 'Footpath', 'Quiet street', 'Main road', 'Not known'];
 const CITY = [144.9672, -37.8183];

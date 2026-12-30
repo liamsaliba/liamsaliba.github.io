@@ -82,7 +82,7 @@ function openLeg(i) {
   if (!DAY.legs[i] || i === DAY.at) return; stopIdeas(); storeActive(); DAY.at = i; loadPlan(DAY.legs[i].plan); showLeg();
 }
 function showLeg() {
-  R = null; SIM = null; hoverD = null; openStop = null; insertAfter = null; pick(null); syncOptions(); syncPace(); renderStops(); stats(); renderLegs(); route(); refreshLegs();
+  R = null; SIM = null; hoverD = null; openStop = null; insertAfter = null; pick(null); if (DAY.at && S.stops.length) $('from').value = 'start'; ideaFrom = null; syncOptions(); syncPace(); renderStops(); stats(); renderLegs(); route(); refreshLegs();
   if (S.stops.length) { const s = curLeg().sum; fit(s ? unpackTrack(s.line).pts : S.stops.map(q => [q.lon, q.lat])); } $('b-undo').disabled = !undo.length; $('b-redo').disabled = !redo.length;
 }
 
