@@ -218,7 +218,7 @@ function renderMix() {
   if (!R) { $('mix').innerHTML = ''; return; }
   const { cls, L, srf, lit, lights } = R.mx, pc = x => Math.round((100 * x) / L);
   $('mix').innerHTML = '<ul>' + cls.map((m, i) => (pc(m) ? `<li><i style="--c:var(--c${i})"></i>${CLASS_NAMES[i]}<b>${pc(m)}%</b></li>` : '')).join('') + '</ul>'
-    + `<p>${lights ? `${lights} set${lights > 1 ? 's' : ''} of traffic lights` : 'No traffic lights mapped'}, ${srf[2] / L > 0.03 ? pc(srf[2]) + '% gravel or dirt' : 'sealed or unlisted surface'}${lit[1] / L > 0.05 ? `, at least ${pc(lit[1])}% lit` : ''}.</p>`;
+    + (cls[4] / L > 0.5 ? '<p>This came from the backup router, which doesn\u2019t know path types, surfaces or traffic lights.</p>' : `<p>${lights ? `${lights} set${lights > 1 ? 's' : ''} of traffic lights` : 'No traffic lights mapped'}, ${srf[2] / L > 0.03 ? pc(srf[2]) + '% gravel or dirt' : 'sealed or unlisted surface'}${lit[1] / L > 0.05 ? `, at least ${pc(lit[1])}% lit` : ''}.</p>`);
 }
 const letter = i => { let k = 0; for (let j = 0; j < i; j++) if (!S.stops[j].via) k++; return String.fromCharCode(65 + (k % 26)); };
 const IC = {

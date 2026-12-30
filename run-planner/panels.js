@@ -189,11 +189,11 @@ const compass = b => ['north', 'north-east', 'east', 'south-east', 'south', 'sou
 function finishIdea(c, s, L) {
   const track = c.kind === 'back' ? joinTracks([c.fwd, reverseTrack(c.fwd)]).track : c.fwd, P = profile(track), mx = mix(track), rep = c.kind === 'loop' && !c.laps ? repeatShare(track) : 0;
   if (rep > 0.45 || Math.abs(P.L / L - 1) > 0.15) return null;
-  const nm = TI.names(c.fwd).filter(x => x.share > 0.12); let far = 0, fp = s.p; for (const p of c.fwd.pts) { const d = dist(p, s.p); if (d > far) { far = d; fp = p; } }
+  const on = TI.names(c.fwd), named = on.reduce((a, x) => a + x.share, 0), nm = on.filter(x => x.share > 0.12), unsure = mx.cls[4] / mx.L > 0.5; let far = 0, fp = s.p; for (const p of c.fwd.pts) { const d = dist(p, s.p); if (d > far) { far = d; fp = p; } }
   const dir = compass((Math.atan2((fp[0] - s.p[0]) * Math.cos(s.p[1] * RAD), fp[1] - s.p[1]) * 180) / Math.PI);
   if (!c.name) c.name = c.kind === 'back' ? `Out and back to the ${dir}` : nm.length > 1 ? `${TRAILS[nm[0].t].n} and ${TRAILS[nm[1].t].n} loop` : nm.length ? `${TRAILS[nm[0].t].n} loop` : `Loop to the ${dir}`;
-  const good = (mx.cls[0] + 0.45 * mx.cls[1] + 0.4 * mx.cls[2]) / mx.L, bad = mx.cls[3] / mx.L;
-  return { ...c, track, P, mx, dir, start: s, score: good * 100 - bad * 90 - (Math.abs(P.L / L - 1)) * 130 - rep * 70 - mx.lights * 0.6 - (P.up / (P.L / 1000)) * (S.opt.flat ? 1.5 : 0.25) };
+  const good = unsure ? named * 0.9 : (mx.cls[0] + 0.45 * mx.cls[1] + 0.4 * mx.cls[2]) / mx.L, bad = mx.cls[3] / mx.L;
+  return { ...c, track, P, mx, dir, unsure, named, start: s, score: good * 100 - bad * 90 - (Math.abs(P.L / L - 1)) * 130 - rep * 70 - mx.lights * 0.6 - (P.up / (P.L / 1000)) * (S.opt.flat ? 1.5 : 0.25) };
 }
 async function findIdeas(more) {
   const n = ++ideaN, L = wantM(); ideaBusy = true; if (!more) { spin = 0; ideas = []; } else spin++;
@@ -219,7 +219,7 @@ function ideaTime(c) { const p = S.pace; return simulate(c.P, makePacer(p.plan, 
 function renderIdeas() {
   $('ideas').innerHTML = ideas.map((c, i) => `<article data-i="${i}" class="${c === shownIdea ? 'on' : ''}">${thumb(c.fwd)}<div><h3>${esc(c.name)}</h3><p>${fmtKm(c.P.L)}, ${fmtDur(ideaTime(c))}, ${Math.round(c.P.up)} m climb, heads ${c.dir}</p>
     <div class="strip" title="${c.mx.cls.map((m, k) => (m ? CLASS_NAMES[k] + ' ' + Math.round((100 * m) / c.mx.L) + '%' : '')).filter(Boolean).join(', ')}">${c.mx.cls.map((m, k) => (m / c.mx.L > 0.01 ? `<i style="--c:var(--c${k});flex:${m.toFixed(0)}"></i>` : '')).join('')}</div>
-    <p>${Math.round((100 * c.mx.cls[0]) / c.mx.L)}% trail or park path${c.mx.cls[3] / c.mx.L > 0.02 ? `, ${Math.round((100 * c.mx.cls[3]) / c.mx.L)}% main road` : ''}${c.mx.lights ? `, ${c.mx.lights} traffic light${c.mx.lights > 1 ? 's' : ''}` : ''}</p>
+    <p>${c.unsure ? `About ${Math.round(100 * c.named)}% on named trails. Path types aren\u2019t loaded` : `${Math.round((100 * c.mx.cls[0]) / c.mx.L)}% trail or park path`}${c.mx.cls[3] / c.mx.L > 0.02 ? `, ${Math.round((100 * c.mx.cls[3]) / c.mx.L)}% main road` : ''}${c.mx.lights ? `, ${c.mx.lights} traffic light${c.mx.lights > 1 ? 's' : ''}` : ''}</p>
     <div class="bt"><button data-k="see">Show on map</button><button data-k="use" class="use">Use this course</button></div></div></article>`).join('');
 }
 let shownIdea = null;
