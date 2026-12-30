@@ -30,7 +30,7 @@ let R = null, SIM = null, uid = 1, me = null, watchId = null, hoverD = null, ope
 const undo = [], redo = [];
 const snap = () => JSON.stringify({ stops: S.stops, end: S.end, opt: S.opt });
 const restore = j => { const o = JSON.parse(j); S.stops = o.stops; S.end = o.end; Object.assign(S.opt, o.opt); };
-function change(fn) { undo.push(snap()); if (undo.length > 60) undo.shift(); redo.length = 0; fn(); S.pace.over = {}; after(); }
+function change(fn) { stopIdeas(); undo.push(snap()); if (undo.length > 60) undo.shift(); redo.length = 0; fn(); S.pace.over = {}; after(); }
 /* A new course starts from your pace again, not the last route's finish time */
 function fresh() { if (S.pace.goal === 'time') { S.pace.goal = 'pace'; syncPace(); } }
 function after() { save(); syncOptions(); renderStops(); route(); }
@@ -89,10 +89,10 @@ function loadPinned(g) { if (Array.isArray(g)) stopPairs().forEach((p, i) => { i
 const optKey = () => { const o = S.opt; return [o.main, o.scenic, o.flat, o.lit, o.nosteps, o.surf].join(''); };
 const ptKey = p => p[0].toFixed(5) + ',' + p[1].toFixed(5);
 const legKey = pts => optKey() + '|' + pts.map(ptKey).join('|');
-let chain = Promise.resolve(), profiles = store.get('profiles', {}), brDownUntil = 0;
+let chain = Promise.resolve(), profiles = store.get('profiles', {}), brDownUntil = 0, brMs = 0;
 function queued(fn) { const p = chain.then(fn, fn); chain = p.then(() => sleep(120), () => sleep(120)); return p; }
 class Stale extends Error {}
-async function get(url, opt = {}, ms = 25000) {
+async function get(url, opt = {}, ms = 30000) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
   try { const r = await fetch(url, { ...opt, signal: c.signal }); return { ok: r.ok, text: await r.text() }; } finally { clearTimeout(t); }
 }
@@ -112,8 +112,8 @@ async function brouter(pts, live) {
   let renewed = false;
   for (let tries = 0; ; tries++) {
     if (!live()) throw new Stale();
-    const id = await profile4(key);
-    const r = await get(`${BR}?lonlats=${pts.map(p => p[0].toFixed(6) + ',' + p[1].toFixed(6)).join('|')}&profile=${id}&alternativeidx=0&format=geojson`);
+    const id = await profile4(key), t0 = Date.now();
+    const r = await get(`${BR}?lonlats=${pts.map(p => p[0].toFixed(6) + ',' + p[1].toFixed(6)).join('|')}&profile=${id}&alternativeidx=0&format=geojson`); brMs = Date.now() - t0;
     let j = null; try { j = JSON.parse(r.text); } catch { /* error replies are plain text */ }
     if (j && j.features) return parseBrouter(j);
     if (/watchdog|too many|timeout/i.test(r.text)) {
@@ -135,7 +135,7 @@ async function valhalla(pts) {
   let h = null;
   try { const q = await get(VH + '/height', { method: 'POST', body: JSON.stringify({ shape: line.map(p => ({ lon: p[0], lat: p[1] })) }) }); h = JSON.parse(q.text).height; } catch { /* flat is better than nothing */ }
   line.forEach((p, i) => pushPt(t, [p[0], p[1], h ? h[i] : null]));
-  return t;
+  t.backup = true; return t;
 }
 /* strict: for suggestions, fail rather than swap in a router that doesn't know path types */
 function fetchTrack(pts, live = () => true, strict = false) {
@@ -147,6 +147,7 @@ function fetchTrack(pts, live = () => true, strict = false) {
     if (Date.now() > brDownUntil) try { t = await brouter(pts, live); } catch (e) { if (e instanceof Stale) throw e; err = e; if (!e.noPath) brDownUntil = Date.now() + 60000; }
     if (!t && strict && err && err.noPath) throw err;
     if (!t) try { t = await valhalla(pts); } catch (e) { throw err && err.noPath ? err : e; }
+    if (t.backup) return t; /* ask again next time, in case the main router is back */
     if (legs.size > 400) for (const q of legs.keys()) if (!pinned.has(q)) { legs.delete(q); break; }
     legs.set(k, t); return t;
   });
@@ -158,17 +159,23 @@ async function route() {
   if (S.end === 'loop' && st.length > 1) pairs.push([st[st.length - 1], st[0]]);
   if (!pairs.length) { R = null; $('busy').hidden = true; show(); return; }
   $('busy').hidden = false;
-  const out = []; let bad = 0;
+  const out = []; let bad = 0, done = false;
+  /* When the main router is slow, draw a quick route meanwhile and swap in the real one when it lands */
+  const quick = setTimeout(async () => {
+    const q = [...out];
+    for (let i = q.length; i < pairs.length; i++) { const p = pairs[i].map(s => [s.lon, s.lat]), k = legs.get(legKey(p)); try { q[i] = dist(...p) < 3 ? null : k || (await valhalla(p)); } catch { return; } if (!live() || done) return; }
+    const j = joinTracks(q); if (j.track.pts.length > 1) { build(j.track, j.starts); toast('The routing service is slow right now. This is a quick route while the runner-friendly one loads.', 7000); }
+  }, 4500);
   for (const [a, b] of pairs) {
     const A = [a.lon, a.lat], B = [b.lon, b.lat];
     try { out.push(dist(A, B) < 3 ? null : await fetchTrack([A, B], live)); }
     catch (e) {
-      if (e instanceof Stale) return;
+      if (e instanceof Stale) { clearTimeout(quick); return; }
       bad++; const t = emptyTrack(); pushPt(t, [...A, null]); pushPt(t, [...B, null]); out.push(t);
     }
-    if (!live()) return;
+    if (!live()) { clearTimeout(quick); return; }
   }
-  $('busy').hidden = true;
+  done = true; clearTimeout(quick); $('busy').hidden = true;
   if (bad) toast(navigator.onLine === false ? 'You\u2019re offline, so new parts of the route are straight lines.' : 'No path found for part of the route, so it\u2019s drawn straight. Try moving that stop onto a street or trail.', 6000);
   const { track, starts } = joinTracks(out);
   if (track.pts.length < 2) { R = null; show(); return; }

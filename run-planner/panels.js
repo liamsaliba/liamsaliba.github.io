@@ -125,7 +125,7 @@ function flatPace(r) { const p = S.pace, pc = makePacer(p.plan, p.params[p.plan]
 $('splits').addEventListener('change', e => { const k = e.target.dataset.km; if (k == null) return; const v = parsePace(e.target.value); if (v == null && e.target.value.trim()) return e.target.setAttribute('aria-invalid', true); if (v == null) delete S.pace.over[k]; else S.pace.over[k] = v; const y = $('body').scrollTop; repace(); $('body').scrollTop = y; });
 
 /* ---------- suggested courses ---------- */
-let ideas = [], ideaN = 0, ideaFrom = null, spin = 0;
+let ideas = [], ideaBusy = false, ideaN = 0, ideaFrom = null, spin = 0;
 const wantM = () => +$('want').value * 1000;
 function wantLabel() { const m = wantM(); $('want-v').textContent = m / 1000; const t = Math.round((S.pace.base * m) / 60000), h = Math.floor(t / 60); $('want-t').textContent = `about ${h ? h + ' h ' : ''}${t % 60 || !h ? (t % 60) + ' min' : ''}`.trim(); }
 $('want').addEventListener('input', wantLabel); $('want').addEventListener('change', () => store.set('want', +$('want').value));
@@ -173,7 +173,7 @@ async function loopRun(s, L, bearing, cw, live = ideaLive()) {
     let t; try { t = despur(await fetchTrack([s.p, ...v, s.p], live, true)); } catch (e) { if (e.noPath && miss++ < 2) { k *= 1.04; i--; continue; } if (e.noPath) break; throw e; }
     const len = trackLen(t);
     if (!best || Math.abs(len - L) < Math.abs(best.len - L)) best = { kind: 'loop', fwd: t, len };
-    if (Math.abs(len / L - 1) < 0.08) break; k = clamp(k * (L / len), 0.3, 2.2);
+    if (Math.abs(len / L - 1) < (brMs > 4000 ? 0.13 : 0.08)) break; k = clamp(k * (L / len), 0.3, 2.2);
   }
   return best && Math.abs(best.len / L - 1) < 0.14 ? best : null;
 }
@@ -182,6 +182,8 @@ async function lapRun(s, t, n, live = ideaLive()) {
   const lap = despur(await fetchTrack([ring[0], ...ring.filter((_, i) => i && i % step === 0 && i < ring.length - 2), ring[0]], live)), to = dist(s.p, ring[0]) > 60 ? despur(await fetchTrack([s.p, ring[0]], live)) : null;
   const tr = joinTracks([to, ...Array(n).fill(lap), to && reverseTrack(to)].filter(Boolean)).track; return { kind: 'loop', laps: n, fwd: tr, name: `${n === 1 ? 'A lap' : n + ' laps'} of ${t.n.replace(/^The /, 'the ')}` };
 }
+/* Anything the person does to the route comes before looking for more courses */
+function stopIdeas() { if (!ideaBusy) return; ideaBusy = false; ideaN++; $('b-ideas').disabled = false; $('b-more').hidden = !ideas.length; $('idea-n').textContent = ideas.length ? `Stopped with ${ideas.length} found.` : ''; $('busy').hidden = true; }
 const ideaLive = () => { const n = ideaN; return () => n === ideaN; };
 const compass = b => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round((((b % 360) + 360) % 360) / 45) % 8];
 function finishIdea(c, s, L) {
@@ -194,17 +196,17 @@ function finishIdea(c, s, L) {
   return { ...c, track, P, mx, dir, start: s, score: good * 100 - bad * 90 - (Math.abs(P.L / L - 1)) * 130 - rep * 70 - mx.lights * 0.6 - (P.up / (P.L / 1000)) * (S.opt.flat ? 1.5 : 0.25) };
 }
 async function findIdeas(more) {
-  const n = ++ideaN, L = wantM(); if (!more) { spin = 0; ideas = []; } else spin++;
+  const n = ++ideaN, L = wantM(); ideaBusy = true; if (!more) { spin = 0; ideas = []; } else spin++;
   $('ideas').innerHTML = ideas.length ? $('ideas').innerHTML : ''; $('b-more').hidden = true; $('b-ideas').disabled = true; $('idea-n').textContent = 'Finding your start point\u2026'; detent('mid'); if (!more) setTimeout(() => ($('body').scrollTop = $('b-ideas').offsetTop - $('body').offsetTop), 320);
   const s = await ideaStart(); if (n !== ideaN) return; $('from').title = s.n;
   go(s.p, clamp(14.6 - Math.log2(L / 3000), 9.5, 14.5));
   const jobs = ideaJobs(s, L); let fails = 0;
   for (let i = 0; i < jobs.length; i++) {
-    $('idea-n').textContent = `Checking real paths: course ${i + 1} of ${jobs.length}\u2026`; $('busy').hidden = false;
+    $('idea-n').textContent = `Checking real paths: course ${i + 1} of ${jobs.length}\u2026${brMs > 4000 ? ' The routing service is slow right now.' : ''}`; $('busy').hidden = false;
     try { const c = await jobs[i](); if (n !== ideaN) return; const f = c && finishIdea(c, s, L); if (f && !ideas.some(x => similar(x, f))) { ideas.push(f); ideas.sort((a, b) => b.score - a.score); renderIdeas(); if (ideas.length === 1) preview(0); } }
     catch (e) { if (e instanceof Stale || n !== ideaN) return; fails++; }
   }
-  $('busy').hidden = true; $('b-ideas').disabled = false; $('b-more').hidden = !ideas.length;
+  ideaBusy = false; $('busy').hidden = true; $('b-ideas').disabled = false; $('b-more').hidden = !ideas.length;
   $('idea-n').textContent = ideas.length ? `${ideas.length} course${ideas.length > 1 ? 's' : ''} from ${s.n === 'My location' ? 'your location' : s.n.charAt(0).toLowerCase() === 'm' ? 'the middle of the map' : s.n}, best for runners first.` : fails ? 'The routing service isn\u2019t answering. Wait a minute and try again.' : 'Nothing close to that distance from here. Try another distance or shape.';
 }
 function similar(a, b) { if (Math.abs(a.P.L - b.P.L) > 1500) return false; let k = 0, n = 0; for (let i = 0; i <= b.P.n; i += 12) { n++; const p = [b.P.lon[i], b.P.lat[i]]; for (let j = 0; j <= a.P.n; j += 4) if (dist(p, [a.P.lon[j], a.P.lat[j]]) < 60) { k++; break; } } return k / n > 0.85; }
